@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "gerado_em": "2026-12-15T15:46:14",
+    "total_registros": 29731,
+    "periodo": {
+      "inicio": "2023-09-01",
+      "fim": "2026-12-14"
+    },
+    "equipes": [
+      "Gustavo",
+      "Raul"
+    ],
+    "situacoes": [
+      "Atendido",
+      "Falta Abonada",
+      "Falta Justificada",
+      "Falta Não Justificada"
+    ],
+    "tipos": [
+      "Atendimento Individual (Terapia Manual, RPG, Busquet)",
+      "Atendimento de Cortesia",
+      "Avaliação (cortesia)",
+      "Avaliação - 1º Atendimento",
+      "Avaliação - Cortesia",
+      "Condicionamento Funcional",
+      "Condicionamento Funcional (pacote)",
+      "Fisioterapia (Avulso)",
+      "Fisioterapia (Domiciliar)",
+      "Fisioterapia (Ginásio)",
+      "Fisioterapia (Ginásio) - cortesia",
+      "Fisioterapia (cortesia)",
+      "Fisioterapia - MFIT",
+      "Funcional em Campo",
+      "LCA Promo",
+      "PCI - Fisioterapia",
+      "Pacote Fisioterapia Mensal - MFIT",
+      "Palmilha",
+      "Palmilha - Cortesia",
+      "Personal Trainer (pacote)",
+      "Pilates",
+      "Pilates (avaliação)",
+      "Pilates (cortesia)",
+      "Pilates (pacote)",
+      "Pilates (pro rata)",
+      "RPG",
+      "RPG (Cortesia)",
+      "Recovery",
+      "Terapia por Ondas de Choque (bilateral)",
+      "Terapia por Ondas de Choque - TOC",
+      "Terapia por Ondas de Choque - TOC (avulso)",
+      "Terapia por Ondas de Choque - TOC (cortesia)"
+    ],
+    "paleta": {
+      "teal": "#23A1B0",
+      "teal_soft": "#6DACB4",
+      "teal_muted": "#A2C9CE",
+      "teal_wash": "#D0E6E9",
+      "ink": "#1F1F1F",
+      "slate": "#44546A",
+      "surface": "#F4F8F9",
+      "white": "#FFFFFF"
+    }
+  },
+  "fontes": [
+    {
+      "arquivo": "2024 Clínica Redes l Produção.xlsm",
+      "equipe": "Raul",
+      "fonte_ano": 2024,
+      "linhas": 8397
+    },
+    {
+      "arquivo": "2024 Clínica Redes l Produção (Gustavo).xlsm",
+      "equipe": "Gustavo",
+      "fonte_ano": 2024,
+      "linhas": 3102
+    },
+    {
+      "arquivo": "2025 Clínica Redes l Produção.xlsm",
+      "equipe": "Raul",
+      "fonte_ano": 2025,
+      "linhas": 7346
+    },
+    {
+      "arquivo": "2025 Clínica Redes l Produção (Gustavo).xlsm",
+      "equipe": "Gustavo",
+      "fonte_ano": 2025,
+      "linhas": 4207
+    },
+    {
+      "arquivo": "2026 Clínica Redes l Produção.xlsm",
+      "equipe": "Raul",
+      "fonte_ano": 2026,
+      "linhas": 6714
+    },
+    {
+      "arquivo": "2026 Clínica Redes l Produção (Gustavo).xlsm",
+      "equipe": "Gustavo",
+      "fonte_ano": 2026,
+      "linhas": 4505
+    }
+  ]
+}

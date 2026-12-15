@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clínica Redes · Dashboard de Produção</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/logo/clinica-redes.png" alt="Clínica Redes — Reabilitação Desportiva e Saúde" class="brand__logo" />
+        <div class="brand__text">
+          <p class="brand__eyebrow">Produção clínica</p>
+          <h1 class="brand__title">Painel de Acompanhamento</h1>
+        </div>
+      </div>
+      <div class="topbar__actions">
+        <label class="toggle" title="Oculta valores monetários na apresentação">
+          <input type="checkbox" id="toggleFinanceiro" />
+          <span class="toggle__track" aria-hidden="true"></span>
+          <span class="toggle__label">Mostrar financeiro</span>
+        </label>
+        <button type="button" class="btn btn--ghost" id="btnResetFiltros">Limpar filtros</button>
+      </div>
+    </header>
+
+    <aside class="slicers" aria-label="Segmentação de dados">
+      <div class="slicer">
+        <h2 class="slicer__title">Equipe</h2>
+        <div class="slicer__options" id="filterEquipe"></div>
+      </div>
+      <div class="slicer">
+        <h2 class="slicer__title">Ano</h2>
+        <div class="slicer__options" id="filterAno"></div>
+      </div>
+      <div class="slicer">
+        <h2 class="slicer__title">Mês</h2>
+        <div class="slicer__options slicer__options--wrap" id="filterMes"></div>
+      </div>
+      <div class="slicer">
+        <h2 class="slicer__title">Situação</h2>
+        <div class="slicer__options" id="filterSituacao"></div>
+      </div>
+      <div class="slicer">
+        <h2 class="slicer__title">Tipo de atendimento</h2>
+        <select class="slicer__select" id="filterTipo" multiple size="8" aria-label="Tipo de atendimento"></select>
+        <p class="slicer__hint">Ctrl/Cmd para múltiplos</p>
+      </div>
+      <div class="slicer">
+        <h2 class="slicer__title">Profissional</h2>
+        <select class="slicer__select" id="filterProfissional" multiple size="8" aria-label="Profissional"></select>
+      </div>
+      <p class="slicer__period" id="periodoLabel">—</p>
+    </aside>
+
+    <main class="main">
+      <section class="kpis" id="kpiRow" aria-label="Indicadores">
+        <article class="kpi">
+          <p class="kpi__label">Atendimentos</p>
+          <p class="kpi__value" id="kpiAtendimentos">—</p>
+          <p class="kpi__sub" id="kpiAtendimentosSub">filtrados</p>
+        </article>
+        <article class="kpi">
+          <p class="kpi__label">Pacientes únicos</p>
+          <p class="kpi__value" id="kpiPacientes">—</p>
+          <p class="kpi__sub">no recorte</p>
+        </article>
+        <article class="kpi kpi--finance">
+          <p class="kpi__label">Receita</p>
+          <p class="kpi__value" id="kpiReceita">—</p>
+          <p class="kpi__sub">lançamentos filtrados</p>
+        </article>
+        <article class="kpi kpi--finance">
+          <p class="kpi__label">Ticket médio</p>
+          <p class="kpi__value" id="kpiTicket">—</p>
+          <p class="kpi__sub">por atendimento</p>
+        </article>
+        <article class="kpi">
+          <p class="kpi__label">Conversão avaliação</p>
+          <p class="kpi__value" id="kpiConversao">—</p>
+          <p class="kpi__sub" id="kpiConversaoSub">avaliações → tratamento</p>
+        </article>
+        <article class="kpi">
+          <p class="kpi__label">Permanência média</p>
+          <p class="kpi__value" id="kpiPermanencia">—</p>
+          <p class="kpi__sub">1º ao último atendimento</p>
+        </article>
+        <article class="kpi">
+          <p class="kpi__label">Atend. / paciente</p>
+          <p class="kpi__value" id="kpiMediaPaciente">—</p>
+          <p class="kpi__sub">média no recorte</p>
+        </article>
+        <article class="kpi">
+          <p class="kpi__label">Taxa de faltas</p>
+          <p class="kpi__value" id="kpiFaltas">—</p>
+          <p class="kpi__sub" id="kpiFaltasSub">sobre o total filtrado</p>
+        </article>
+      </section>
+
+      <section class="charts">
+        <article class="panel panel--wide">
+          <header class="panel__head">
+            <h2>Comparativo anual</h2>
+            <p>Mesma escala de meses — cada linha é um ano, para ver alta ou queda de produção</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartComparativoAnual" height="140"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--wide panel--finance">
+          <header class="panel__head">
+            <h2>Receita — comparativo anual</h2>
+            <p>Cada linha é um ano · valores em R$ por mês</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartReceitaAnual" height="140"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--wide">
+          <header class="panel__head">
+            <h2>Linha do tempo</h2>
+            <p>Produção mês a mês em sequência contínua</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartEvolucao" height="120"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--wide panel--finance">
+          <header class="panel__head">
+            <h2>Receita ao longo do tempo</h2>
+            <p>Evolução da receita mensal no recorte filtrado</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartReceitaTempo" height="120"></canvas>
+          </div>
+        </article>
+
+        <article class="panel">
+          <header class="panel__head">
+            <h2>Mix por tipo</h2>
+            <p>Distribuição dos atendimentos</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartTipos" height="220"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--finance">
+          <header class="panel__head">
+            <h2>Receita por tipo</h2>
+            <p>Participação financeira dos serviços</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartReceitaTipo" height="220"></canvas>
+          </div>
+        </article>
+
+        <article class="panel">
+          <header class="panel__head">
+            <h2>Top profissionais</h2>
+            <p>Atendimentos no recorte</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartProfissionais" height="220"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--finance">
+          <header class="panel__head">
+            <h2>Receita por profissional</h2>
+            <p>Top 10 no recorte filtrado</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartReceitaProf" height="220"></canvas>
+          </div>
+        </article>
+
+        <article class="panel">
+          <header class="panel__head">
+            <h2>Conversão de avaliações</h2>
+            <p>Avaliou e iniciou tratamento depois</p>
+          </header>
+          <div class="panel__body panel__body--funnel" id="funnelConversao"></div>
+        </article>
+
+        <article class="panel">
+          <header class="panel__head">
+            <h2>Permanência do paciente</h2>
+            <p>Distribuição em dias (1º → último)</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartPermanencia" height="220"></canvas>
+          </div>
+        </article>
+
+        <article class="panel panel--wide">
+          <header class="panel__head">
+            <h2>Atendimentos por paciente</h2>
+            <p>Quantidade de sessões no período filtrado</p>
+          </header>
+          <div class="panel__body">
+            <canvas id="chartSessoes" height="110"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <footer class="footer">
+        <p id="footerMeta">Carregando dados…</p>
+      </footer>
+    </main>
+  </div>
+
+  <div class="loading" id="loading" role="status">
+    <div class="loading__card">
+      <img src="assets/logo/clinica-redes.png" alt="" class="loading__logo" />
+      <p>Preparando o painel…</p>
+    </div>
+  </div>
+</body>
+</html>
