@@ -1,0 +1,12 @@
+# Planilhas-fonte (não publicar)
+base/
+*.xlsm
+*.xlsx
+*.xls
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/
+.idea/

@@ -4,11 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Clínica Redes · Dashboard de Produção</title>
+  <link rel="icon" type="image/png" href="assets/logo/clinica-redes.png" />
+  <link rel="apple-touch-icon" href="assets/logo/clinica-redes.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/styles.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="assets/js/vendor/chart.umd.min.js" defer></script>
   <script src="assets/js/app.js" defer></script>
 </head>
 <body>
@@ -22,7 +24,8 @@
         </div>
       </div>
       <div class="topbar__actions">
-        <label class="toggle" title="Oculta valores monetários na apresentação">
+        <span class="auth-badge" id="authBadge" hidden></span>
+        <label class="toggle" title="Exige senha · ADM vê tudo; Gustavo/Raul só a própria equipe">
           <input type="checkbox" id="toggleFinanceiro" />
           <span class="toggle__track" aria-hidden="true"></span>
           <span class="toggle__label">Mostrar financeiro</span>
@@ -212,10 +215,69 @@
             <canvas id="chartSessoes" height="110"></canvas>
           </div>
         </article>
+
+        <article class="panel panel--wide panel--table">
+          <header class="panel__head panel__head--row">
+            <div>
+              <h2>Pacientes no recorte</h2>
+              <p>Lista ordenável · 15 por página</p>
+            </div>
+            <div class="table-toolbar">
+              <label class="table-toolbar__search">
+                <span class="table-toolbar__sr">Buscar paciente</span>
+                <input
+                  type="search"
+                  id="patientSearch"
+                  placeholder="Buscar por nome…"
+                  autocomplete="off"
+                  aria-label="Buscar paciente por nome"
+                />
+              </label>
+              <label class="table-toolbar__label">
+                Ordenar por
+                <select id="patientSort" aria-label="Ordenar lista de pacientes">
+                  <option value="permanencia">Maior permanência</option>
+                  <option value="atendimentos">Mais atendimentos</option>
+                  <option value="nome">Nome</option>
+                </select>
+              </label>
+            </div>
+          </header>
+          <div class="panel__body panel__body--table">
+            <div class="patient-table-wrap">
+              <table class="patient-table" aria-label="Lista de pacientes">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Paciente</th>
+                    <th>Equipe</th>
+                    <th>Atendimentos</th>
+                    <th>Permanência</th>
+                    <th>Período</th>
+                  </tr>
+                </thead>
+                <tbody id="patientTableBody"></tbody>
+              </table>
+            </div>
+            <div class="pager" id="patientPager">
+              <button type="button" class="btn btn--ghost" id="patientPrev">Anterior</button>
+              <span id="patientPageLabel">—</span>
+              <button type="button" class="btn btn--ghost" id="patientNext">Próxima</button>
+            </div>
+          </div>
+        </article>
       </section>
 
       <footer class="footer">
         <p id="footerMeta">Carregando dados…</p>
+        <div class="credit">
+          <p class="credit__label">Desenvolvido por</p>
+          <img
+            src="assets/logo/deara.png"
+            alt="DEARA — Administração e Finanças"
+            class="credit__logo"
+          />
+        </div>
       </footer>
     </main>
   </div>
@@ -224,6 +286,35 @@
     <div class="loading__card">
       <img src="assets/logo/clinica-redes.png" alt="" class="loading__logo" />
       <p>Preparando o painel…</p>
+    </div>
+  </div>
+
+  <div class="auth-modal" id="authModal" hidden>
+    <div class="auth-modal__backdrop" data-auth-dismiss></div>
+    <div
+      class="auth-modal__card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="authModalTitle"
+    >
+      <h2 class="auth-modal__title" id="authModalTitle">Acesso financeiro</h2>
+      <p class="auth-modal__text">
+        Informe a senha do seu grupo. ADM vê todas as equipes; Gustavo e Raul veem apenas a própria.
+      </p>
+      <label class="auth-modal__field">
+        <span>Senha</span>
+        <input
+          type="password"
+          id="authPassword"
+          autocomplete="current-password"
+          placeholder="Digite a senha"
+        />
+      </label>
+      <p class="auth-modal__error" id="authError" hidden>Senha inválida.</p>
+      <div class="auth-modal__actions">
+        <button type="button" class="btn btn--ghost" data-auth-dismiss>Cancelar</button>
+        <button type="button" class="btn btn--primary" id="authSubmit">Entrar</button>
+      </div>
     </div>
   </div>
 </body>

@@ -14,6 +14,7 @@ from zipfile import ZipFile
 import openpyxl
 
 ROOT = Path(__file__).resolve().parent.parent
+BASE_DIR = ROOT / "base"
 DATA_OUT = ROOT / "data" / "atendimentos.json"
 LOGO_OUT = ROOT / "assets" / "logo" / "clinica-redes.png"
 META_OUT = ROOT / "data" / "meta.json"
@@ -99,10 +100,12 @@ def is_avaliacao(tipo: str) -> bool:
 
 
 def canonicalize_tipo(tipo: str) -> str:
-    """Unifica capitalização inconsistente mantendo o rótulo mais comum."""
+    """Unifica capitalização inconsistente e variações de avaliação clínica."""
+    key = tipo.strip().lower()
+    # 1º atendimento, cortesia, etc. → um só rótulo (Pilates avaliação fica separado)
+    if "avalia" in key and "pilates" not in key:
+        return "Avaliação"
     mapping = {
-        "avaliação (cortesia)": "Avaliação (cortesia)",
-        "avaliação - cortesia": "Avaliação - Cortesia",
         "fisioterapia (avulso)": "Fisioterapia (Avulso)",
         "fisioterapia (cortesia)": "Fisioterapia (cortesia)",
         "fisioterapia (ginásio)": "Fisioterapia (Ginásio)",
@@ -112,7 +115,6 @@ def canonicalize_tipo(tipo: str) -> str:
         "terapia por ondas de choque - toc": "Terapia por Ondas de Choque - TOC",
         "pilates - cortesia": "Pilates (cortesia)",
     }
-    key = tipo.strip().lower()
     return mapping.get(key, tipo)
 
 
@@ -205,7 +207,7 @@ def merge_records(all_rows: list[dict]) -> list[dict]:
 def extract_logo() -> None:
     LOGO_OUT.parent.mkdir(parents=True, exist_ok=True)
     # Prefer logo completo da planilha 2025 Raul
-    source = ROOT / "2025 Clínica Redes l Produção.xlsm"
+    source = BASE_DIR / "2025 Clínica Redes l Produção.xlsm"
     with ZipFile(source) as zf:
         data = zf.read("xl/media/image1.png")
     LOGO_OUT.write_bytes(data)
@@ -239,7 +241,7 @@ def main() -> None:
     source_stats = []
 
     for src in SOURCES:
-        path = ROOT / src["path"]
+        path = BASE_DIR / src["path"]
         if not path.exists():
             raise FileNotFoundError(path)
         rows = load_atendimentos(path, src["year"], src["equipe"])

@@ -24,6 +24,34 @@
     2026: "#23A1B0",
   };
 
+  const PERM_BUCKETS = [
+    { id: "0–7", test: (d) => d <= 7 },
+    { id: "8–30", test: (d) => d >= 8 && d <= 30 },
+    { id: "31–90", test: (d) => d >= 31 && d <= 90 },
+    { id: "91–180", test: (d) => d >= 91 && d <= 180 },
+    { id: "181–365", test: (d) => d >= 181 && d <= 365 },
+    { id: "365+", test: (d) => d > 365 },
+  ];
+
+  const SESS_BUCKETS = [
+    { id: "1", test: (n) => n <= 1 },
+    { id: "2–3", test: (n) => n >= 2 && n <= 3 },
+    { id: "4–6", test: (n) => n >= 4 && n <= 6 },
+    { id: "7–12", test: (n) => n >= 7 && n <= 12 },
+    { id: "13–24", test: (n) => n >= 13 && n <= 24 },
+    { id: "25+", test: (n) => n >= 25 },
+  ];
+
+  const PAGE_SIZE = 15;
+  const AUTH_SESSION_KEY = "clinica-redes-finance-auth";
+
+  /** Senhas de acesso ao financeiro (front-end). Troque aqui se quiser alterar. */
+  const FINANCE_ACCESS = [
+    { password: "ADM", role: "ADM", equipe: null, label: "ADM · todas as equipes" },
+    { password: "Gustavo", role: "Gustavo", equipe: "Gustavo", label: "Equipe Gustavo" },
+    { password: "Raul", role: "Raul", equipe: "Raul", label: "Equipe Raul" },
+  ];
+
   const state = {
     records: [],
     meta: null,
@@ -34,9 +62,18 @@
       situacoes: new Set(["Atendido"]),
       tipos: new Set(),
       profissionais: new Set(),
+      permanenciaBuckets: new Set(),
+      sessoesBuckets: new Set(),
     },
     charts: {},
     bound: false,
+    auth: null,
+    patients: {
+      list: [],
+      sort: "permanencia",
+      search: "",
+      page: 0,
+    },
   };
 
   const el = (id) => document.getElementById(id);
@@ -136,12 +173,139 @@
   }
 
   function financeEnabled() {
-    return document.body.classList.contains("show-finance");
+    return document.body.classList.contains("show-finance") && !!state.auth;
+  }
+
+  function resolveAccess(password) {
+    const key = String(password || "").trim().toLowerCase();
+    if (!key) return null;
+    return FINANCE_ACCESS.find((entry) => entry.password.toLowerCase() === key) || null;
+  }
+
+  function applyAuthScope() {
+    if (state.auth?.equipe) {
+      state.filters.equipes.clear();
+      state.filters.equipes.add(state.auth.equipe);
+    }
+  }
+
+  function updateAuthUi() {
+    const badge = el("authBadge");
+    const equipeSlicer = el("filterEquipe")?.closest(".slicer");
+    if (!badge) return;
+
+    if (state.auth) {
+      badge.hidden = false;
+      badge.textContent = state.auth.label;
+      if (equipeSlicer) equipeSlicer.classList.toggle("is-locked", !!state.auth.equipe);
+    } else {
+      badge.hidden = true;
+      badge.textContent = "";
+      if (equipeSlicer) equipeSlicer.classList.remove("is-locked");
+    }
+  }
+
+  function setFinanceVisible(on) {
+    const toggle = el("toggleFinanceiro");
+    document.body.classList.toggle("show-finance", on);
+    if (toggle) toggle.checked = on;
+  }
+
+  function clearAuth({ keepToggle = false } = {}) {
+    state.auth = null;
+    try {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+    if (!keepToggle) setFinanceVisible(false);
+    updateAuthUi();
+  }
+
+  function activateAuth(access) {
+    state.auth = {
+      role: access.role,
+      equipe: access.equipe,
+      label: access.label,
+    };
+    try {
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(state.auth));
+    } catch (_) {
+      /* ignore */
+    }
+    applyAuthScope();
+    setFinanceVisible(true);
+    updateAuthUi();
+    renderAllFilterControls();
+    refresh();
+  }
+
+  function restoreAuthSession() {
+    try {
+      const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const match = FINANCE_ACCESS.find((entry) => entry.role === saved?.role);
+      if (!match) return;
+      state.auth = {
+        role: match.role,
+        equipe: match.equipe,
+        label: match.label,
+      };
+      applyAuthScope();
+      setFinanceVisible(true);
+      updateAuthUi();
+    } catch (_) {
+      clearAuth();
+    }
+  }
+
+  function openAuthModal() {
+    const modal = el("authModal");
+    const input = el("authPassword");
+    const error = el("authError");
+    if (!modal) return;
+    if (error) error.hidden = true;
+    if (input) input.value = "";
+    modal.hidden = false;
+    requestAnimationFrame(() => input?.focus());
+  }
+
+  function closeAuthModal() {
+    const modal = el("authModal");
+    if (modal) modal.hidden = true;
+  }
+
+  function submitAuthModal() {
+    const input = el("authPassword");
+    const error = el("authError");
+    const access = resolveAccess(input?.value);
+    if (!access) {
+      if (error) error.hidden = false;
+      input?.focus();
+      input?.select();
+      return;
+    }
+    closeAuthModal();
+    activateAuth(access);
+  }
+
+  function patientKey(equipe, paciente) {
+    return `${equipe}||${paciente}`;
+  }
+
+  function permanenciaBucketId(days) {
+    return PERM_BUCKETS.find((b) => b.test(days))?.id || "365+";
+  }
+
+  function sessoesBucketId(n) {
+    return SESS_BUCKETS.find((b) => b.test(n))?.id || "25+";
   }
 
   function matchesBaseFilters(r, { ignoreSituacao = false, ignore = [] } = {}) {
     const ign = new Set(ignore);
     const { equipes, anos, meses, situacoes, tipos, profissionais } = state.filters;
+    if (state.auth?.equipe && r.equipe !== state.auth.equipe) return false;
     if (!ign.has("equipes") && equipes.size && !equipes.has(r.equipe)) return false;
     if (!ign.has("anos") && anos.size && !anos.has(r.ano)) return false;
     if (!ign.has("meses") && meses.size && !meses.has(r.mes)) return false;
@@ -155,12 +319,40 @@
     return true;
   }
 
+  function allowedPatientsByBuckets(ignore = []) {
+    const { permanenciaBuckets, sessoesBuckets } = state.filters;
+    const ign = new Set(ignore);
+    const needPerm = permanenciaBuckets.size > 0 && !ign.has("permanenciaBuckets");
+    const needSess = sessoesBuckets.size > 0 && !ign.has("sessoesBuckets");
+    if (!needPerm && !needSess) return null;
+
+    const baseRows = state.records.filter((r) =>
+      matchesBaseFilters(r, {
+        ignore: [...ignore, "permanenciaBuckets", "sessoesBuckets"],
+      })
+    );
+    const lista = computePacienteMetrics(baseRows).lista;
+    const allowed = new Set();
+    for (const p of lista) {
+      if (needPerm && !permanenciaBuckets.has(permanenciaBucketId(p.permanencia))) continue;
+      if (needSess && !sessoesBuckets.has(sessoesBucketId(p.atendimentos))) continue;
+      allowed.add(patientKey(p.equipe, p.paciente));
+    }
+    return allowed;
+  }
+
   function getFiltered(ignore = []) {
-    return state.records.filter((r) => matchesBaseFilters(r, { ignore }));
+    const rows = state.records.filter((r) => matchesBaseFilters(r, { ignore }));
+    const allowed = allowedPatientsByBuckets(ignore);
+    if (!allowed) return rows;
+    return rows.filter((r) => allowed.has(patientKey(r.equipe, r.paciente)));
   }
 
   function getFilteredForFaltas() {
-    return state.records.filter((r) => matchesBaseFilters(r, { ignoreSituacao: true }));
+    const rows = state.records.filter((r) => matchesBaseFilters(r, { ignoreSituacao: true }));
+    const allowed = allowedPatientsByBuckets();
+    if (!allowed) return rows;
+    return rows.filter((r) => allowed.has(patientKey(r.equipe, r.paciente)));
   }
 
   function attendedOf(rows) {
@@ -196,6 +388,39 @@
     }
     renderAllFilterControls();
     refresh();
+  }
+
+  function chartPointer() {
+    return {
+      onHover: (evt, elements) => {
+        const target = evt?.native?.target;
+        if (target) target.style.cursor = elements.length ? "pointer" : "default";
+      },
+    };
+  }
+
+  function lineInteraction() {
+    return {
+      interaction: { mode: "nearest", intersect: false, axis: "xy" },
+      ...chartPointer(),
+    };
+  }
+
+  function barInteraction() {
+    return {
+      interaction: { mode: "nearest", intersect: true },
+      ...chartPointer(),
+    };
+  }
+
+  function doughnutLegendFilter(labels, dim) {
+    return {
+      position: "bottom",
+      labels: { font: { size: 10 } },
+      onClick: (_e, legendItem) => {
+        applyChartFilter(dim, labels[legendItem.index]);
+      },
+    };
   }
 
   function seriesColors(categories, selectedSet, palette = PALETTE.series) {
@@ -256,7 +481,13 @@
       const key = `${r.equipe}||${r.paciente}`;
       let bucket = byPatient.get(key);
       if (!bucket) {
-        bucket = { count: 0, min: r.data, max: r.data };
+        bucket = {
+          paciente: r.paciente,
+          equipe: r.equipe,
+          count: 0,
+          min: r.data,
+          max: r.data,
+        };
         byPatient.set(key, bucket);
       }
       bucket.count += 1;
@@ -264,11 +495,21 @@
       if (r.data > bucket.max) bucket.max = r.data;
     }
 
+    const lista = [];
     const permanencias = [];
     const sessoes = [];
     for (const b of byPatient.values()) {
+      const permanencia = Math.max(daysBetween(b.min, b.max), 0);
       sessoes.push(b.count);
-      permanencias.push(Math.max(daysBetween(b.min, b.max), 0));
+      permanencias.push(permanencia);
+      lista.push({
+        paciente: b.paciente,
+        equipe: b.equipe,
+        atendimentos: b.count,
+        permanencia,
+        inicio: b.min,
+        fim: b.max,
+      });
     }
 
     return {
@@ -281,33 +522,26 @@
         : 0,
       permanencias,
       sessoes,
+      lista,
     };
   }
 
   function bucketPermanencia(daysList) {
-    const labels = ["0–7", "8–30", "31–90", "91–180", "181–365", "365+"];
-    const counts = [0, 0, 0, 0, 0, 0];
+    const labels = PERM_BUCKETS.map((b) => b.id);
+    const counts = PERM_BUCKETS.map(() => 0);
     for (const d of daysList) {
-      if (d <= 7) counts[0] += 1;
-      else if (d <= 30) counts[1] += 1;
-      else if (d <= 90) counts[2] += 1;
-      else if (d <= 180) counts[3] += 1;
-      else if (d <= 365) counts[4] += 1;
-      else counts[5] += 1;
+      const idx = PERM_BUCKETS.findIndex((b) => b.test(d));
+      if (idx >= 0) counts[idx] += 1;
     }
     return { labels, counts };
   }
 
   function bucketSessoes(list) {
-    const labels = ["1", "2–3", "4–6", "7–12", "13–24", "25+"];
-    const counts = [0, 0, 0, 0, 0, 0];
+    const labels = SESS_BUCKETS.map((b) => b.id);
+    const counts = SESS_BUCKETS.map(() => 0);
     for (const n of list) {
-      if (n <= 1) counts[0] += 1;
-      else if (n <= 3) counts[1] += 1;
-      else if (n <= 6) counts[2] += 1;
-      else if (n <= 12) counts[3] += 1;
-      else if (n <= 24) counts[4] += 1;
-      else counts[5] += 1;
+      const idx = SESS_BUCKETS.findIndex((b) => b.test(n));
+      if (idx >= 0) counts[idx] += 1;
     }
     return { labels, counts };
   }
@@ -394,8 +628,10 @@
     // Bases com highlight: mantém categorias da dimensão clicada, cinza no não selecionado
     const attTipo = attendedOf(getFiltered(["tipos"]));
     const attProf = attendedOf(getFiltered(["profissionais"]));
-    const attAno = attendedOf(getFiltered(["anos"]));
+    const attAno = attendedOf(getFiltered(["anos", "meses"]));
     const attMesAno = attendedOf(getFiltered(["anos", "meses"]));
+    const attPerm = attendedOf(getFiltered(["permanenciaBuckets"]));
+    const attSess = attendedOf(getFiltered(["sessoesBuckets"]));
 
     // --- Linha do tempo (clique → ano + mês) ---
     const monthMap = countBy(attMesAno, (r) => `${r.ano}-${String(r.mes).padStart(2, "0")}`);
@@ -423,15 +659,13 @@
             backgroundColor: "rgba(35, 161, 176, 0.18)",
             fill: true,
             tension: 0.35,
-            pointRadius: 4,
-            pointHoverRadius: 6,
+            pointRadius: 5,
+            pointHoverRadius: 8,
+            pointHitRadius: 12,
             pointBackgroundColor: monthPointColors,
             pointBorderColor: monthPointColors,
             segment: {
-              borderColor: (ctx) => {
-                const i = ctx.p1DataIndex;
-                return monthPointColors[i] || PALETTE.teal;
-              },
+              borderColor: (ctx) => monthPointColors[ctx.p1DataIndex] || PALETTE.teal,
             },
           },
         ],
@@ -439,6 +673,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...lineInteraction(),
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { display: false } },
@@ -477,8 +712,9 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...barInteraction(),
         plugins: {
-          legend: { position: "bottom", labels: { font: { size: 10 } } },
+          legend: doughnutLegendFilter(tipoLabels, "tipos"),
         },
         cutout: "58%",
         onClick: (_evt, elements) => {
@@ -497,6 +733,14 @@
         labels: MESES,
         datasets: anosPresentes.map((ano, idx) => {
           const color = yearLineColor(ano, idx);
+          const pointColors = Array.from({ length: 12 }, (_, i) => {
+            const mes = i + 1;
+            const yearOk = !state.filters.anos.size || state.filters.anos.has(ano);
+            const monthOk = !state.filters.meses.size || state.filters.meses.has(mes);
+            const active = state.filters.anos.size > 0 || state.filters.meses.size > 0;
+            if (!active) return color;
+            return yearOk && monthOk ? color : PALETTE.gray;
+          });
           return {
             label: String(ano),
             data: Array.from({ length: 12 }, (_, i) => {
@@ -507,16 +751,19 @@
             backgroundColor: "transparent",
             tension: 0.3,
             spanGaps: false,
-            pointRadius: 3,
-            pointHoverRadius: 5,
+            pointRadius: 5,
+            pointHoverRadius: 8,
+            pointHitRadius: 14,
             borderWidth: 2.5,
-            pointBackgroundColor: color,
+            pointBackgroundColor: pointColors,
+            pointBorderColor: pointColors,
           };
         }),
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...lineInteraction(),
         plugins: {
           legend: {
             position: "top",
@@ -587,6 +834,7 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          ...barInteraction(),
           plugins: {
             legend: { display: false },
             tooltip: { callbacks: { label: (ctx) => fmtMoney(ctx.parsed.y) } },
@@ -624,6 +872,14 @@
           labels: MESES,
           datasets: anosPresentes.map((ano, idx) => {
             const color = yearLineColor(ano, idx);
+            const pointColors = Array.from({ length: 12 }, (_, i) => {
+              const mes = i + 1;
+              const yearOk = !state.filters.anos.size || state.filters.anos.has(ano);
+              const monthOk = !state.filters.meses.size || state.filters.meses.has(mes);
+              const active = state.filters.anos.size > 0 || state.filters.meses.size > 0;
+              if (!active) return color;
+              return yearOk && monthOk ? color : PALETTE.gray;
+            });
             return {
               label: String(ano),
               data: Array.from({ length: 12 }, (_, i) => {
@@ -634,15 +890,19 @@
               backgroundColor: "transparent",
               tension: 0.3,
               spanGaps: false,
-              pointRadius: 3,
+              pointRadius: 5,
+              pointHoverRadius: 8,
+              pointHitRadius: 14,
               borderWidth: 2.5,
-              pointBackgroundColor: color,
+              pointBackgroundColor: pointColors,
+              pointBorderColor: pointColors,
             };
           }),
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          ...lineInteraction(),
           plugins: {
             legend: {
               position: "top",
@@ -705,8 +965,9 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          ...barInteraction(),
           plugins: {
-            legend: { position: "bottom", labels: { font: { size: 10 } } },
+            legend: doughnutLegendFilter(recTipoLabels, "tipos"),
             tooltip: {
               callbacks: {
                 label: (ctx) => `${ctx.label}: ${fmtMoney(ctx.parsed)}`,
@@ -743,6 +1004,7 @@
           indexAxis: "y",
           responsive: true,
           maintainAspectRatio: false,
+          ...barInteraction(),
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -798,6 +1060,7 @@
         indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
+        ...barInteraction(),
         plugins: { legend: { display: false } },
         scales: {
           x: { beginAtZero: true, grid: { color: "rgba(68,84,106,0.08)" } },
@@ -812,7 +1075,12 @@
 
     renderFunnel(conv);
 
-    const perm = bucketPermanencia(pac.permanencias);
+    // Permanência / sessões: dados com highlight (ignora o próprio bucket)
+    const permStats = computePacienteMetrics(attPerm);
+    const sessStats = computePacienteMetrics(attSess);
+    const perm = bucketPermanencia(permStats.permanencias);
+    const sess = bucketSessoes(sessStats.sessoes);
+
     createOrUpdate("permanencia", "chartPermanencia", {
       type: "bar",
       data: {
@@ -820,7 +1088,11 @@
         datasets: [
           {
             data: perm.counts,
-            backgroundColor: PALETTE.tealDeep,
+            backgroundColor: solidColors(
+              perm.labels,
+              state.filters.permanenciaBuckets,
+              PALETTE.tealDeep
+            ),
             borderRadius: 8,
             maxBarThickness: 42,
           },
@@ -829,15 +1101,19 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...barInteraction(),
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { display: false } },
           y: { beginAtZero: true, grid: { color: "rgba(68,84,106,0.08)" } },
         },
+        onClick: (_evt, elements) => {
+          if (!elements.length) return;
+          applyChartFilter("permanenciaBuckets", perm.labels[elements[0].index]);
+        },
       },
     });
 
-    const sess = bucketSessoes(pac.sessoes);
     createOrUpdate("sessoes", "chartSessoes", {
       type: "bar",
       data: {
@@ -845,7 +1121,11 @@
         datasets: [
           {
             data: sess.counts,
-            backgroundColor: PALETTE.muted,
+            backgroundColor: solidColors(
+              sess.labels,
+              state.filters.sessoesBuckets,
+              PALETTE.muted
+            ),
             borderRadius: 8,
             maxBarThickness: 48,
           },
@@ -854,6 +1134,7 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        ...barInteraction(),
         plugins: { legend: { display: false } },
         scales: {
           x: { grid: { display: false } },
@@ -863,8 +1144,90 @@
             grid: { color: "rgba(68,84,106,0.08)" },
           },
         },
+        onClick: (_evt, elements) => {
+          if (!elements.length) return;
+          applyChartFilter("sessoesBuckets", sess.labels[elements[0].index]);
+        },
       },
     });
+  }
+
+  function formatPeriod(iso) {
+    const [y, m, d] = iso.split("-");
+    return `${d}/${m}/${y}`;
+  }
+
+  function normalizeSearch(text) {
+    return String(text || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  function filteredPatients(list, query) {
+    const q = normalizeSearch(query);
+    if (!q) return list;
+    return list.filter((p) => normalizeSearch(p.paciente).includes(q));
+  }
+
+  function sortedPatients(list, sortKey) {
+    const copy = [...list];
+    if (sortKey === "atendimentos") {
+      copy.sort(
+        (a, b) =>
+          b.atendimentos - a.atendimentos ||
+          b.permanencia - a.permanencia ||
+          a.paciente.localeCompare(b.paciente, "pt-BR")
+      );
+    } else if (sortKey === "nome") {
+      copy.sort((a, b) => a.paciente.localeCompare(b.paciente, "pt-BR"));
+    } else {
+      copy.sort(
+        (a, b) =>
+          b.permanencia - a.permanencia ||
+          b.atendimentos - a.atendimentos ||
+          a.paciente.localeCompare(b.paciente, "pt-BR")
+      );
+    }
+    return copy;
+  }
+
+  function renderPatientTable() {
+    const filtered = filteredPatients(state.patients.list, state.patients.search);
+    const sorted = sortedPatients(filtered, state.patients.sort);
+    const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+    if (state.patients.page >= totalPages) state.patients.page = totalPages - 1;
+    if (state.patients.page < 0) state.patients.page = 0;
+
+    const start = state.patients.page * PAGE_SIZE;
+    const pageRows = sorted.slice(start, start + PAGE_SIZE);
+    const tbody = el("patientTableBody");
+
+    if (!pageRows.length) {
+      tbody.innerHTML =
+        '<tr><td colspan="6" class="patient-table__empty">Nenhum paciente no filtro atual.</td></tr>';
+    } else {
+      tbody.innerHTML = pageRows
+        .map(
+          (p, i) => `
+        <tr>
+          <td>${start + i + 1}</td>
+          <td>${formatName(p.paciente)}</td>
+          <td>${p.equipe}</td>
+          <td>${fmtInt(p.atendimentos)}</td>
+          <td>${fmtInt(p.permanencia)} dias</td>
+          <td>${formatPeriod(p.inicio)} – ${formatPeriod(p.fim)}</td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    el("patientPageLabel").textContent = sorted.length
+      ? `Página ${state.patients.page + 1} de ${totalPages} · ${fmtInt(sorted.length)} pacientes`
+      : "Sem pacientes";
+    el("patientPrev").disabled = state.patients.page <= 0;
+    el("patientNext").disabled = state.patients.page >= totalPages - 1 || !sorted.length;
   }
 
   function refresh() {
@@ -872,15 +1235,18 @@
     const extras = renderKpis(rows);
     renderCharts(rows, extras);
 
+    state.patients.list = extras.pac.lista || [];
+    state.patients.page = 0;
+    renderPatientTable();
+
     if (state.meta?.periodo) {
       const ini = state.meta.periodo.inicio.split("-").reverse().join("/");
       const fim = state.meta.periodo.fim.split("-").reverse().join("/");
-      el("periodoLabel").textContent =
-        `Base consolidada: ${ini} → ${fim} · ${fmtInt(state.meta.total_registros)} registros únicos após deduplicação`;
+      el("periodoLabel").textContent = `Período da base: ${ini} → ${fim}`;
     }
   }
 
-  function renderChipGroup(containerId, values, selectedSet, labelFn = (v) => String(v)) {
+  function renderChipGroup(containerId, values, selectedSet, labelFn = (v) => String(v), { locked = false } = {}) {
     const root = el(containerId);
     root.innerHTML = "";
     values.forEach((value) => {
@@ -888,12 +1254,15 @@
       btn.type = "button";
       btn.className = `chip${selectedSet.has(value) ? " is-active" : ""}`;
       btn.textContent = labelFn(value);
-      btn.addEventListener("click", () => {
-        if (selectedSet.has(value)) selectedSet.delete(value);
-        else selectedSet.add(value);
-        btn.classList.toggle("is-active", selectedSet.has(value));
-        refresh();
-      });
+      btn.disabled = locked;
+      if (!locked) {
+        btn.addEventListener("click", () => {
+          if (selectedSet.has(value)) selectedSet.delete(value);
+          else selectedSet.add(value);
+          btn.classList.toggle("is-active", selectedSet.has(value));
+          refresh();
+        });
+      }
       root.appendChild(btn);
     });
   }
@@ -917,13 +1286,21 @@
   }
 
   function renderAllFilterControls() {
-    const equipes = uniqueSorted(state.records.map((r) => r.equipe));
-    const anos = uniqueSorted(state.records.map((r) => r.ano));
-    const situacoes = uniqueSorted(state.records.map((r) => r.situacao));
-    const tipos = uniqueSorted(state.records.map((r) => r.tipo));
-    const profissionais = uniqueSorted(state.records.map((r) => r.profissional));
+    applyAuthScope();
+    const scoped = state.auth?.equipe
+      ? state.records.filter((r) => r.equipe === state.auth.equipe)
+      : state.records;
+    const equipes = uniqueSorted(
+      (state.auth?.equipe ? scoped : state.records).map((r) => r.equipe)
+    );
+    const anos = uniqueSorted(scoped.map((r) => r.ano));
+    const situacoes = uniqueSorted(scoped.map((r) => r.situacao));
+    const tipos = uniqueSorted(scoped.map((r) => r.tipo));
+    const profissionais = uniqueSorted(scoped.map((r) => r.profissional));
 
-    renderChipGroup("filterEquipe", equipes, state.filters.equipes);
+    renderChipGroup("filterEquipe", equipes, state.filters.equipes, (v) => String(v), {
+      locked: !!state.auth?.equipe,
+    });
     renderChipGroup("filterAno", anos, state.filters.anos);
     renderChipGroup("filterMes", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], state.filters.meses, (m) => MESES[m - 1]);
     renderChipGroup("filterSituacao", situacoes, state.filters.situacoes);
@@ -932,6 +1309,7 @@
     fillMultiSelect("filterProfissional", profissionais, formatName);
     syncMultiSelect("filterTipo", state.filters.tipos);
     syncMultiSelect("filterProfissional", state.filters.profissionais);
+    updateAuthUi();
   }
 
   function bindStaticEvents() {
@@ -958,40 +1336,102 @@
       state.filters.meses.clear();
       state.filters.tipos.clear();
       state.filters.profissionais.clear();
+      state.filters.permanenciaBuckets.clear();
+      state.filters.sessoesBuckets.clear();
       state.filters.situacoes.clear();
       state.filters.situacoes.add("Atendido");
+      applyAuthScope();
       renderAllFilterControls();
       refresh();
     });
 
     el("toggleFinanceiro").addEventListener("change", (e) => {
-      document.body.classList.toggle("show-finance", e.target.checked);
-      // Recria gráficos financeiros após o layout ficar visível
+      if (e.target.checked) {
+        if (state.auth) {
+          applyAuthScope();
+          setFinanceVisible(true);
+          renderAllFilterControls();
+          requestAnimationFrame(() => refresh());
+          return;
+        }
+        e.target.checked = false;
+        openAuthModal();
+        return;
+      }
+      clearAuth();
+      renderAllFilterControls();
       requestAnimationFrame(() => refresh());
+    });
+
+    el("authSubmit")?.addEventListener("click", submitAuthModal);
+    el("authPassword")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitAuthModal();
+      }
+    });
+    document.querySelectorAll("[data-auth-dismiss]").forEach((node) => {
+      node.addEventListener("click", () => {
+        closeAuthModal();
+        setFinanceVisible(false);
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && el("authModal") && !el("authModal").hidden) {
+        closeAuthModal();
+        setFinanceVisible(false);
+      }
+    });
+
+    el("patientSort").addEventListener("change", (e) => {
+      state.patients.sort = e.target.value;
+      state.patients.page = 0;
+      renderPatientTable();
+    });
+
+    el("patientSearch").addEventListener("input", (e) => {
+      state.patients.search = e.target.value;
+      state.patients.page = 0;
+      renderPatientTable();
+    });
+
+    el("patientPrev").addEventListener("click", () => {
+      state.patients.page -= 1;
+      renderPatientTable();
+    });
+
+    el("patientNext").addEventListener("click", () => {
+      state.patients.page += 1;
+      renderPatientTable();
     });
   }
 
   async function init() {
     try {
-      const res = await fetch("data/atendimentos.json");
+      if (typeof Chart === "undefined") {
+        throw new Error("Chart.js não carregou (assets/js/vendor/chart.umd.min.js)");
+      }
+      const res = await fetch(`data/atendimentos.json?v=${Date.now()}`);
       if (!res.ok) throw new Error(`Falha ao carregar dados (${res.status})`);
       const payload = await res.json();
       state.records = payload.registros || [];
       state.meta = payload.meta || null;
 
       chartDefaults();
+      restoreAuthSession();
       renderAllFilterControls();
       bindStaticEvents();
       refresh();
 
       el("footerMeta").textContent =
-        `Dados gerados em ${state.meta?.gerado_em || "—"} · Overlap out–dez deduplicado (planilha mais recente prevalece) · Conversão = avaliação seguida de tratamento`;
+        "Clínica Redes · Painel de produção · Use os filtros e o clique nos gráficos para segmentar";
     } catch (err) {
       console.error(err);
       el("footerMeta").textContent =
-        "Não foi possível carregar data/atendimentos.json. Use um servidor local (não abra via file://).";
+        "Não foi possível carregar os dados. Use um servidor local (não abra via file://).";
       alert(
-        "Erro ao carregar os dados.\n\nAbra com servidor local:\npython -m http.server 8080\n\nDepois acesse http://localhost:8080"
+        "Erro ao carregar o painel.\n\nAbra com servidor local:\n.\\scripts\\serve.ps1\n\nDepois acesse http://127.0.0.1:8765\n\nDetalhe: " +
+          (err?.message || err)
       );
     } finally {
       el("loading").classList.add("is-hidden");
