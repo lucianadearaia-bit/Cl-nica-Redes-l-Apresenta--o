@@ -10,3 +10,7 @@ Thumbs.db
 *.tmp
 .vscode/
 .idea/
+
+# Pacotes locais de entrega
+Clinica-Redes-Painel.zip
+entregas/
