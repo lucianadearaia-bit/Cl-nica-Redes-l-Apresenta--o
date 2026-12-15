@@ -47,9 +47,9 @@
 
   /** Senhas de acesso ao financeiro (front-end). Troque aqui se quiser alterar. */
   const FINANCE_ACCESS = [
-    { password: "ADM", role: "ADM", equipe: null, label: "ADM · todas as equipes" },
-    { password: "Gustavo", role: "Gustavo", equipe: "Gustavo", label: "Equipe Gustavo" },
-    { password: "Raul", role: "Raul", equipe: "Raul", label: "Equipe Raul" },
+    { password: "034Deara", role: "ADM", equipe: null, label: "ADM · todas as equipes" },
+    { password: "69518Rezende", role: "Gustavo", equipe: "Gustavo", label: "Equipe Gustavo" },
+    { password: "10617Redes", role: "Raul", equipe: "Raul", label: "Equipe Raul" },
   ];
 
   const state = {
